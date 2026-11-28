@@ -44,12 +44,11 @@ jobs:
         if: steps.check.outputs.update == 'yes'
         run: |
           DELETED_DIR="已删除"
-          # 找出上游新增删除的文件
+          # 找出上游对比当前分支被删掉的文件
           git diff --name-status HEAD upstream/master | awk '$1 == "D" {print $2}' > del_list.txt
 
           # 归档删除文件
           while IFS= read -r file; do
-            # 跳过本身就在已删除文件夹内、workflows目录的文件
             if [[ "$file" == "${DELETED_DIR}"/* ]] || [[ "$file" == ".github/workflows/"* ]]; then
               continue
             fi
@@ -63,14 +62,15 @@ jobs:
           done < del_list.txt
           rm -f del_list.txt
 
-          # 核心：生成上游diff，排除 .github/workflows，然后打补丁，代替 git merge
-          git diff HEAD upstream/master -- . ':!.github/workflows/' > patch.diff
-          if [ -s patch.diff ]; then
-            git apply patch.diff
-            rm patch.diff
-          fi
+          # ========== 核心：read-tree 方式，支持二进制，跳过 workflows ==========
+          # 先把上游master读到暂存区
+          git read-tree upstream/master
+          # 删掉 workflows 目录，不纳入本次提交
+          git rm --cached -r .github/workflows 2>/dev/null || true
+          # 把暂存区覆盖到工作区
+          git checkout-index -a -f
 
-          # 提交本次变更
+          # 提交变更
           if ! git diff --quiet; then
             git add .
             git commit -m "auto sync: sync upstream, skip workflows"

@@ -62,13 +62,14 @@ jobs:
           done < del_list.txt
           rm -f del_list.txt
 
-          # ========== 核心：read-tree 方式，支持二进制，跳过 workflows ==========
-          # 先把上游master读到暂存区
-          git read-tree upstream/master
-          # 删掉 workflows 目录，不纳入本次提交
-          git rm --cached -r .github/workflows 2>/dev/null || true
-          # 把暂存区覆盖到工作区
-          git checkout-index -a -f
+          # ========== 修复关键点：导出上游到临时目录，提前删掉workflows ==========
+          TMP_UPSTREAM=$(mktemp -d)
+          git archive upstream/master | tar -x -C "$TMP_UPSTREAM"
+          # 直接删除上游的workflow目录，不让它参与同步
+          rm -rf "$TMP_UPSTREAM/.github/workflows"
+          # 把剩下文件覆盖到工作区
+          cp -r "$TMP_UPSTREAM"/* .
+          rm -rf "$TMP_UPSTREAM"
 
           # 提交变更
           if ! git diff --quiet; then

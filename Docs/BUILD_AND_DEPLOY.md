@@ -3,7 +3,7 @@
 [返回项目首页](../README.md)
 
 > [!IMPORTANT]
-> **首次 `prepare` 必须同时做好两件事：① 显式传入 [完整的 120 频道外部 ETC](../go-server/internal/services/dnfbridge/testdata/channel_info.etc)（详见[频道表说明](CHANNEL_TABLE_DEPLOYMENT.md)）；② 将官方推荐预设包 [`docker-instance.recommended.json`](../deploy/templates/docker-instance.recommended.json) 合并进 `runtime/docker/instance.json`。** 仅下载构建程序而不合入 Docker 运行配置包，会导致青龙/黄龙/魂大会进图不出怪（漏设 `dungeon_tournament: "vendor"`）、2365 赛马闪退、双组 Buff 与公会功能关闭等问题；环境变量说明与进程核验见[Docker 运行配置包与脱敏环境参考](DOCKER_RUNTIME_REFERENCE.md)。
+> 首次搭建按[累计公开功能搭建入口](PUBLIC_FEATURE_DEPLOYMENT_20261123.md)准备资源。配套新实例的 `prepare` 自动应用推荐预设，并使用完整 120 频道外部 ETC；旧实例用 `prepare --apply-recommended` 补缺，显式设置保留。实际环境核对见[Docker 运行配置参考](DOCKER_RUNTIME_REFERENCE.md)。
 
 你准备服务器、客户端和想法，Agent 负责读源码、运行命令、配置服务和排查问题。第一步的目标很具体：让自己的账号能进入游戏，创建角色，打一张图，退出后还能读到存档。
 
@@ -12,7 +12,7 @@
 ## 当前活动开关与赛马关闭方法
 
 > [!WARNING]
-> **截至 2026-10-22，赛马活动可能导致客户端闪退，应保持关闭，修复后另行通知。** 它在活动管理中叫 **2365「竞技大赛（马战竞猜）」**。当前源码和 Docker 模板仍默认开启，首次部署和已有服都要主动核对关闭状态。
+> **截至 2026-10-22，赛马活动可能导致客户端闪退，应保持关闭，修复后另行通知。** 它在活动管理中叫 **2365「竞技大赛（马战竞猜）」**。当前 Docker 推荐预设将它关闭；直接启动程序和旧数据库保存值须单独核对。
 
 下表是当前源码在**未设置环境覆盖、未保存活动设置**时的默认值。已有服的当前生效状态读取活动管理的 `effectiveEnabled`；是否有待重启的修改看 `pendingRestart`。
 
@@ -23,15 +23,15 @@
 | 331 | 普通签到 | 开启 | 等级 17 起，账号共享签到进度 |
 | 2208 | 每周签到得好礼 | 开启 | 依推荐地下城通关进度签到，首次启用绑定活动周期 |
 | 2370 | 每日签到得好礼 | 开启 | 每日通关 2 次推荐地下城签到，账号共享进度 |
-| 216 | 新学期累计奖励 | 关闭 | 需先核对客户端兼容性再启用 |
+| 216 | 史诗之路累计通关奖励 | official-24.9 开启 | 与活动 350 配合；旧数据库关闭值须按需迁移 |
 | **2365** | **竞技大赛（马战竞猜／赛马）** | **开启** | **本次部署应改为关闭，修复后另行通知** |
 | 2395 | 红尾乔纳森 | 关闭 | 按需开启，控制中央公园该 NPC 的可见性 |
 
-默认值来源：[活动控制定义](../go-server/internal/services/dnfbridge/activity_controls.go)。这是活动管理中的八项开关；开启某项后，仍按对应 PVF 和玩法条件提供入口与奖励。
+默认值来源：[活动控制定义](../go-server/internal/services/dnfbridge/activity_controls.go)。这是活动管理中与搭建相关的部分开关；开启某项后，仍按对应 PVF 和玩法条件提供入口与奖励。
 
 ### 新部署：在第一次启动前关闭赛马
 
-先执行带外部频道表的 `prepare`，再编辑它生成的 `runtime/docker/instance.json`，**只把 `joust_event_enabled` 改为 `false`，保留其他字段**：
+配套新实例的 `prepare` 已自动设置以下值。启动前核对 `runtime/docker/instance.json`；旧实例若不同，只修改这一项并保留其他字段：
 
 ```json
 "joust_event_enabled": false
@@ -123,8 +123,8 @@ cd ServerS5A3
 - 登录器与 GM：[基础登录器 / PurpleMagic / 自己指定的工具]
 
 请先核对目标机器、源码版本、现有进程、数据库和客户端配套。
-频道表显式选择已批准的完整外部ETC，与仓库120频道CSV逐项核对；不要默认提取PVF内置表替代它。
-首次 prepare 后将 deploy/templates/docker-instance.recommended.json 合并进 runtime/docker/instance.json（保留自动生成的本机IP、数据库密码和令牌）：确保 dungeon_tournament="vendor"（开启青龙/黄龙/魂大会刷怪）、buff_group_sync="on"、buff_swap_reapply="on"、disjoint_epic_display="paired-v1"、town_display_only="on"、公会功能及 runtime_compatibility 推荐项全部生效。
+首次 prepare 默认选择仓库统一的 120 频道外部表；如从其他路径读取，文件须与仓库 ETC 逐字节相同。使用 Docs/BUFF_GROUP_DEPLOYMENT.md 的配对资源，并传 --client-dir 指向服务端可读的 EXE 目录。
+首次 prepare 为配套客户端自动应用官方推荐配置。配套旧实例可用 prepare --apply-recommended 补齐缺项，检查已有显式开关。公网搭建使用 --public-host 设玩家通告 IPv4，--host-ip 仍绑定私网网卡。
 赛马活动2365保持关闭（joust_event_enabled=false），检查配置、持久化覆盖与重启后的生效值；按 Docs/DOCKER_RUNTIME_REFERENCE.md 核对运行中 DNF90Server 进程的真实环境变量，并列出其余活动的实际开启状态。
 有旧数据时先备份并验证，再部署本次服务。
 
@@ -188,33 +188,20 @@ go build -buildvcs=false -mod=readonly -trimpath -o ../dist/DNF90Server ./cmd/se
 
 ```sh
 sh deploy/docker/manage.sh build
-sh deploy/docker/manage.sh prepare --pvf "/srv/dnf-assets/Script.pvf" --channel-info "go-server/internal/services/dnfbridge/testdata/channel_info.etc" --host-ip 192.168.1.50
+sh deploy/docker/manage.sh prepare --pvf "/srv/dnf-assets/Script.pvf" --host-ip 192.168.1.50
 ```
 
 `prepare` 会生成独立数据库密码和管理令牌，保存PVF和明确选定的外部频道表，并生成Compose、环境文件和服务端配置。本方案应输出120条频道，清单摘要及部署后验收见[频道表说明](CHANNEL_TABLE_DEPLOYMENT.md)。
 
-若用户指定其他已经确认配套的外部表，在启动前记录与参考目录的差异并明确指定：
+若统一表保存在其他位置，可用下列命令指定该副本。准备程序会核对完整 SHA256；已有实例的旧表迁移见[频道表说明](CHANNEL_TABLE_DEPLOYMENT.md)。
 
 ```sh
 sh deploy/docker/manage.sh prepare --channel-info "/srv/dnf-assets/channel_info.etc"
 ```
 
-**启动前，将官方推荐配置包 [`deploy/templates/docker-instance.recommended.json`](../deploy/templates/docker-instance.recommended.json) 合并进 `runtime/docker/instance.json`**（一次性设好 `joust_event_enabled: false` 关闭赛马、`dungeon_tournament: "vendor"` 开启青龙/黄龙/魂大会刷怪，以及双组 Buff、分解显示、城镇同屏、公会与 `runtime_compatibility` 推荐项；各字段详解见[运行配置包与脱敏环境参考](DOCKER_RUNTIME_REFERENCE.md#一键合入官方推荐配置包首次-prepare-后必做)）。复用旧数据库时，另按[活动开关说明](#已有服检查保存值实际生效值和目录)确认 2365 的持久化设置已关闭。合并命令如下：
+配套新实例的 `prepare` 已应用推荐配置。配套旧实例可用 `prepare --apply-recommended` 补齐缺项。复用旧数据库时，按[活动开关说明](#已有服检查保存值实际生效值和目录)确认 2365 的持久化设置已关闭。公网通告与端口映射见[运行配置说明](DOCKER_RUNTIME_REFERENCE.md#推荐配置与公网通告)。
 
 ```sh
-python3 - <<'PY'
-import json
-from pathlib import Path
-
-inst_path = Path("runtime/docker/instance.json")
-rec_path = Path("deploy/templates/docker-instance.recommended.json")
-inst = json.loads(inst_path.read_text(encoding="utf-8"))
-rec = json.loads(rec_path.read_text(encoding="utf-8"))
-compat = {**inst.get("runtime_compatibility", {}), **rec.get("runtime_compatibility", {})}
-merged = {**inst, **rec, "runtime_compatibility": compat}
-inst_path.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
-PY
-
 sh deploy/docker/manage.sh up
 sh deploy/docker/manage.sh status
 sh deploy/docker/manage.sh logs
@@ -257,7 +244,7 @@ curl http://127.0.0.1:17002/api/status
 
 ```bat
 .\DOCKER.bat build
-.\DOCKER.bat prepare --pvf "D:\GameClient\Script.pvf" --channel-info "go-server\internal\services\dnfbridge\testdata\channel_info.etc" --client-dir "D:\GameClient" --host-ip 192.168.1.50
+.\DOCKER.bat prepare --pvf "D:\GameClient\Script.pvf" --client-dir "D:\GameClient" --host-ip 192.168.1.50
 ```
 
 在生成的 `runtime/docker/instance.json` 中把 `joust_event_enabled` 改为 `false`，再启动：

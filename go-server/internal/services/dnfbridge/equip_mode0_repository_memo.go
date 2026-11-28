@@ -160,6 +160,11 @@ func (s *Service) repositoryGroupFor(ctx context.Context) (dnfrepo.Group, bool) 
 	if !ok {
 		return repos, false
 	}
+	if ctx != nil {
+		if cache, _ := ctx.Value(partyLoadingSnapshotKey{}).(*partyLoadingSnapshots); cache != nil {
+			repos = cache.wrap(repos)
+		}
+	}
 	memo := repositoryMemoFromContext(ctx)
 	if memo == nil {
 		return repos, true
@@ -314,6 +319,38 @@ func (r memoCharacterRepository) FindIDByName(ctx context.Context, name string) 
 
 func (r memoCharacterRepository) NextNumericID(ctx context.Context) (int, error) {
 	return r.inner.NextNumericID(ctx)
+}
+
+func (r memoCharacterRepository) LoadCharacterExtraStats(ctx context.Context, id string, keys ...string) (dnfrepo.CharacterMirrorStats, bool, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return dnfrepo.CharacterMirrorStats{}, false, err
+		}
+	}
+	r.memo.mu.Lock()
+	entry, ok := r.memo.character[id]
+	if ok {
+		record := dnfrepo.SelectCharacterMirrorStats(entry.record, keys...)
+		r.memo.mu.Unlock()
+		return record, entry.found, nil
+	}
+	r.memo.mu.Unlock()
+	return dnfrepo.LoadCharacterExtraStats(ctx, r.inner, id, keys...)
+}
+
+func (r memoCharacterRepository) LoadCharacterWeaponSkinState(ctx context.Context, id string) (dnfrepo.CharacterRecord, bool, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return dnfrepo.CharacterRecord{}, false, err
+		}
+	}
+	r.memo.mu.Lock()
+	entry, ok := r.memo.character[id]
+	r.memo.mu.Unlock()
+	if ok {
+		return entry.record, entry.found, nil
+	}
+	return dnfrepo.LoadCharacterWeaponSkinState(ctx, r.inner, id)
 }
 
 type memoAccountRepository struct {

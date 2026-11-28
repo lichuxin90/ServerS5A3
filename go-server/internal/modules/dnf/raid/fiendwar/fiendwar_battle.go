@@ -633,6 +633,36 @@ func (b *FiendWarBattle) Abandon(dungeon int, now time.Time) error {
 	return nil
 }
 
+// SameProjection reports whether two battle states produce identical client
+// projections so an idle 1s gameplay tick does not replay unchanged progress.
+func (b *FiendWarBattle) SameProjection(other *FiendWarBattle) bool {
+	if b == nil || other == nil {
+		return b == other
+	}
+	return b.MerchantArea == other.MerchantArea &&
+		b.MerchantKind == other.MerchantKind &&
+		b.MerchantDuration == other.MerchantDuration &&
+		b.MerchantExpiresAt.Equal(other.MerchantExpiresAt) &&
+		b.NextUnitID == other.NextUnitID &&
+		b.Complete == other.Complete &&
+		b.Failed == other.Failed &&
+		b.BossWindowDone == other.BossWindowDone &&
+		maps.Equal(b.Symbols, other.Symbols) &&
+		maps.EqualFunc(b.Areas, other.Areas, func(x, y FiendWarAreaState) bool {
+			return x.Enemy == y.Enemy && x.Monster == y.Monster && x.Group == y.Group && x.Warning == y.Warning && x.Deadline.Equal(y.Deadline)
+		}) &&
+		maps.EqualFunc(b.Timers, other.Timers, func(x, y FiendWarTimer) bool {
+			return x.StartedAt.Equal(y.StartedAt) && x.Deadline.Equal(y.Deadline)
+		}) &&
+		maps.Equal(b.DungeonStates, other.DungeonStates) &&
+		maps.Equal(b.GroupAreas, other.GroupAreas) &&
+		maps.Equal(b.MemberAreas, other.MemberAreas) &&
+		maps.EqualFunc(b.RecoveryUntil, other.RecoveryUntil, time.Time.Equal) &&
+		maps.Equal(b.ImprisonCounts, other.ImprisonCounts) &&
+		maps.Equal(b.Retreats, other.Retreats) &&
+		maps.Equal(b.FixtureMazes, other.FixtureMazes)
+}
+
 func (b *FiendWarBattle) Tick(now time.Time) error {
 	if b.MerchantArea != 0 && !b.MerchantExpiresAt.IsZero() && !now.Before(b.MerchantExpiresAt) {
 		b.MerchantArea = 0
@@ -783,15 +813,16 @@ func (b *FiendWarBattle) BossReport(dungeon, kind, value int, now time.Time) err
 	state := b.Value(a.Kind + " state")
 	switch kind {
 	case 0:
-		// HUD心跳在入场/机制/等待时仍可刷新战况表，但只有共享破防窗口内、
-		// 本侧尚未报尾时才能降低权威HP。10是本侧已通关，不再接收心跳。
+		// The attribute game's local actor has its own HP. Only the shared
+		// body window owns total HP; the board must project that same total,
+		// including while a side waits or has already ended its window.
 		if state < 1 || state > 9 || value < 0 || value > 100 {
 			return fmt.Errorf("invalid fiendwar boss HP")
 		}
 		if b.BossDamageWindowOpen(dungeon) && !b.BossWindowDone[side] && value < b.Value(a.Kind+" hp") {
 			b.set(a.Kind+" hp", value)
 		}
-		b.set(a.Kind+" view hp", value)
+		b.set(a.Kind+" view hp", b.Value(a.Kind+" hp"))
 	case 1:
 		// **只认自己手上那颗**：客户端报的 value 就是它这一侧的 boss state。
 		// 打掉之后那颗球从共享池里永久消失，这一侧再从池子里补一颗；
@@ -813,6 +844,7 @@ func (b *FiendWarBattle) BossReport(dungeon, kind, value int, now time.Time) err
 			return fmt.Errorf("invalid fiendwar boss damage-window report")
 		}
 		b.set(a.Kind+" hp", min(value, b.Value(a.Kind+" hp")))
+		b.set(a.Kind+" view hp", b.Value(a.Kind+" hp"))
 		b.BossWindowDone[side] = true
 		if b.BossWindowDone[0] && b.BossWindowDone[1] {
 			topHP, botHP := b.Value("top boss hp"), b.Value("bot boss hp")

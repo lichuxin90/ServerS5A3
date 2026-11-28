@@ -199,9 +199,6 @@ func (s *Service) handleGameCommandRequest(session *gameSession, request gamepla
 	if typ == partyNativeConnectionOpcode {
 		return s.handlePartyNativeConnectionReply(session, body)
 	}
-	if typ == dungeonPeerNativeRegistrationOpcode {
-		return s.handleDungeonPeerNativeRegistrationReply(session, body)
-	}
 	if s.options.currentClientVersion == "official-24.9" && typ == official249PrevVillageCmdID {
 		return s.handleCurrentPrevVillage(session, body)
 	}
@@ -458,12 +455,13 @@ func (s *Service) handleGameLegacyFallbackCommand(session *gameSession, cmd byte
 	if handled, err := s.handleAlignedGameCommand(session, cmd, typ, body); handled || err != nil {
 		return err
 	}
-	s.logInfo("dnfbridge unhandled latest game command",
-		"cmd", cmd,
-		"type", typ,
-		"runtime_cmd_name", runtimeCmdPacketName(cmd, typ),
-		"runtime_cmd_known", runtimeCmdPacketKnown(cmd, typ),
-		"body_len", len(body))
+	s.logUnhandledGameCommand(
+		cmd,
+		typ,
+		len(body),
+		func() string { return runtimeCmdPacketName(cmd, typ) },
+		func() bool { return runtimeCmdPacketKnown(cmd, typ) },
+	)
 	return nil
 }
 

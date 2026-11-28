@@ -20,7 +20,6 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git config pull.rebase false
 
       - name: Prepare upstream remote
         run: |
@@ -50,11 +49,10 @@ jobs:
 
           # 归档删除文件
           while IFS= read -r file; do
-            # 跳过本身就在已删除文件夹内、workflows目录的文件，防止循环/同步workflow
+            # 跳过本身就在已删除文件夹内、workflows目录的文件
             if [[ "$file" == "${DELETED_DIR}"/* ]] || [[ "$file" == ".github/workflows/"* ]]; then
               continue
             fi
-            # 校验文件在当前分支存在，再归档
             if git ls-tree -q HEAD "$file" >/dev/null 2>&1; then
               target="${DELETED_DIR}/${file}"
               mkdir -p "$(dirname "$target")"
@@ -65,22 +63,17 @@ jobs:
           done < del_list.txt
           rm -f del_list.txt
 
-          # 合并上游
-          if git merge upstream/master; then
-            echo "✅ merge upstream/master 成功"
-          else
-            echo "❌ 合并冲突，停止同步，不推送"
-            exit 1
+          # 核心：生成上游diff，排除 .github/workflows，然后打补丁，代替 git merge
+          git diff HEAD upstream/master -- . ':!.github/workflows/' > patch.diff
+          if [ -s patch.diff ]; then
+            git apply patch.diff
+            rm patch.diff
           fi
 
-          # ========== 这里修复！强制丢弃上游所有workflows变更，并且add进去 ==========
-          git checkout HEAD -- .github/workflows/
-          git add .github/workflows/
-          git reset HEAD .github/workflows/
-
-          # 如果有归档文件，单独提交归档
-          if ! git diff --cached --quiet; then
-            git commit -m "auto sync: archive deleted files into 已删除/"
+          # 提交本次变更
+          if ! git diff --quiet; then
+            git add .
+            git commit -m "auto sync: sync upstream, skip workflows"
           fi
 
           echo "🚀 推送同步结果到 origin master"

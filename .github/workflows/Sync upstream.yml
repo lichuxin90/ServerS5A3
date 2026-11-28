@@ -5,7 +5,6 @@ on:
     - cron: '*/10 * * * *'
 permissions:
   contents: write
-  workflows: write
 
 jobs:
   sync:
@@ -51,8 +50,8 @@ jobs:
 
           # 归档删除文件
           while IFS= read -r file; do
-            # 跳过本身就在已删除文件夹内的文件，防止循环
-            if [[ "$file" == "${DELETED_DIR}"/* ]]; then
+            # 跳过本身就在已删除文件夹内、workflows目录的文件，防止循环/同步workflow
+            if [[ "$file" == "${DELETED_DIR}"/* ]] || [[ "$file" == ".github/workflows/"* ]]; then
               continue
             fi
             # 校验文件在当前分支存在，再归档
@@ -73,6 +72,10 @@ jobs:
             echo "❌ 合并冲突，停止同步，不推送"
             exit 1
           fi
+
+          # 【关键】丢弃本次合并里所有 .github/workflows 的变更
+          git checkout HEAD -- .github/workflows/
+          git reset HEAD .github/workflows/
 
           # 如果有归档文件，单独提交归档
           if ! git diff --cached --quiet; then
